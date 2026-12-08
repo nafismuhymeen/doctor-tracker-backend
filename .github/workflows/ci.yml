@@ -67,4 +67,27 @@ jobs:
           file: ./Dockerfile
           push: false
           tags: doctor-tracker-backend:latest
+  deploy:
+    name: Deploy Backend to VPS
+    needs: [test, docker]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
 
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT }}
+          script: |
+            set -e
+            cd /var/www/doctor-tracker/doctor-tracker-backend
+            git fetch origin main
+            git reset --hard origin/main
+            yarn install --frozen-lockfile --ignore-engines
+            yarn build
+            pm2 reload doctor-tracker-backend --update-env
+            sleep 3
+            curl -sf http://127.0.0.1:5000/api/v1/ready
